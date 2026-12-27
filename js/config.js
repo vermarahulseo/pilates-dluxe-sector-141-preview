@@ -4,7 +4,7 @@ const SITE = {
   whatsapp: "",
 
   // Google Maps > Share > Embed a map > copy only the src="..." address.
-  mapEmbed: "",
+  mapEmbed: "https://www.google.com/maps?cid=18015813589932297658&hl=en&output=embed",
 
   // Put real studio photos in /images, then write the path, for example "images/hero.jpg".
   photos: {

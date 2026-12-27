@@ -24,6 +24,8 @@
     $("#map").replaceChildren(map);
   }
 
+  $("#photos").hidden = ![1, 2, 3, 4].some((n) => SITE.photos["gallery" + n]);
+
   // Mobile menu
   const menu = $(".menu");
   const nav = $("#nav");
@@ -119,4 +121,31 @@
     }
     steps.push(setTimeout(stop, 30000, "Lovely"));
   });
+
+  // Open or closed right now, in Noida time. Google listing: Monday to Saturday, 7 AM to 9 PM
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((p) => [p.type, p.value]));
+  const hour = Number(parts.hour);
+  const sunday = parts.weekday === "Sun";
+  const open = !sunday && hour >= 7 && hour < 21;
+  const next = !sunday && hour < 7 ? "today" : parts.weekday === "Sat" && hour >= 21 ? "on Monday" : "tomorrow";
+  const status = open ? "Open now" : "Closed now";
+  const detail = open ? "Until 9 PM today" : `Opens 7 AM ${next}`;
+  $("[data-open]").textContent = status;
+  $("[data-open-sub]").textContent = detail;
+  const line = $("[data-status]");
+  line.textContent = `${status}. ${detail}.`;
+  line.classList.toggle("open", open);
+  line.hidden = false;
+
+  // Videos load from YouTube only after a tap
+  for (const b of all("[data-video]")) {
+    b.addEventListener("click", () => {
+      const player = document.createElement("iframe");
+      player.src = `https://www.youtube-nocookie.com/embed/${b.dataset.video}?autoplay=1&playsinline=1&rel=0`;
+      player.title = b.getAttribute("aria-label").replace("Play video: ", "");
+      player.allow = "autoplay; encrypted-media; fullscreen";
+      player.referrerPolicy = "strict-origin-when-cross-origin";
+      b.replaceWith(player);
+    });
+  }
 }
