@@ -140,12 +140,19 @@
 
   // Copy the address, handy for cab and delivery apps
   $("#copy").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText("Pilates d'Luxe, Basement, R Square, SH-53, opposite Blossom County, Sector 141, Noida, Uttar Pradesh 201304");
-      toast("Address copied");
-    } catch {
-      toast("Could not copy. Press and hold the address instead.");
-    }
+    const text = "Pilates d'Luxe, Basement, R Square, SH-53, opposite Blossom County, Sector 141, Noida, Uttar Pradesh 201304";
+    // The older method also works inside apps that block the newer one, so try it first
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.readOnly = true;
+    box.style.cssText = "position:fixed;top:0;opacity:0";
+    document.body.append(box);
+    box.select();
+    let copied = document.execCommand("copy");
+    box.remove();
+    $("#copy").focus({ preventScroll: true });
+    if (!copied) copied = await navigator.clipboard?.writeText(text).then(() => true, () => false);
+    toast(copied ? "Address copied" : "Could not copy. Press and hold the address instead.");
   });
 
   // Reformer: pick a part from the buttons or the drawing
