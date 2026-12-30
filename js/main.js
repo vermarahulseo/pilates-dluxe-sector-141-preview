@@ -52,7 +52,7 @@
   // WhatsApp uses the number in config.js, and shows a notice if it is empty
   for (const b of all("[data-wa]")) {
     b.addEventListener("click", () => {
-      if (SITE.whatsapp) window.open(waLink("Hello, I would like to know more about Pilates sessions at Sector 141."), "_blank", "noopener");
+      if (SITE.whatsapp) window.open(waLink(`Hello, I would like to know more about ${b.dataset.wa || "Pilates sessions"} at Sector 141.`), "_blank", "noopener");
       else toast("[CONFIRM WHATSAPP NUMBER] This button goes live once the client confirms it.");
     });
   }
@@ -135,6 +135,19 @@
   $("[data-status]").textContent = `${status}. ${detail}.`;
   for (const dot of all("[data-dot]")) dot.classList.toggle("open", open);
 
+  const today = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday);
+  $(".week").children[today].classList.add("now");
+
+  // Copy the address, handy for cab and delivery apps
+  $("#copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText("Pilates d'Luxe, Basement, R Square, SH-53, opposite Blossom County, Sector 141, Noida, Uttar Pradesh 201304");
+      toast("Address copied");
+    } catch {
+      toast("Could not copy. Press and hold the address instead.");
+    }
+  });
+
   // Reformer: pick a part from the buttons or the drawing
   const machine = $(".machine");
   const pick = (part) => {
@@ -154,10 +167,60 @@
 
   // Motion. Everything stays visible without JavaScript or with reduced motion
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  machine.pauseAnimations();
-  if (!calm) {
-    new IntersectionObserver(([e]) => (e.isIntersecting ? machine.unpauseAnimations() : machine.pauseAnimations())).observe(machine);
 
+  // Reformer carriage: glides by itself, can be dragged, and the springs pull it back
+  const REACH = 92;
+  let x = 0, speed = 0, phase = 0, last = 0, frame = 0, seen = false;
+  let mode = "idle"; // idle, held, back
+  let grab = null;
+  const place = () => {
+    $("#m-ride").setAttribute("transform", `translate(${x})`);
+    $("#m-springs").setAttribute("transform", `scale(${1 + x / 176} 1)`);
+    $("#m-rope").setAttribute("d", `M826 176L${580 + x} 218`);
+  };
+  const tick = (now) => {
+    const dt = Math.min((now - last) / 1000, 0.032);
+    last = now;
+    if (mode === "back") {
+      speed += (-42 * x - 6 * speed) * dt;
+      x += speed * dt;
+      if (x < 0) { x = 0; speed *= -0.25; }
+      if (x < 0.4 && Math.abs(speed) < 4) { mode = "idle"; x = phase = speed = 0; }
+    } else if (mode === "idle" && !calm) {
+      phase += dt * Math.PI / 4;
+      x = 40 * (1 - Math.cos(phase));
+    }
+    place();
+    frame = seen && !(calm && mode === "idle") ? requestAnimationFrame(tick) : 0;
+  };
+  const run = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(tick); } };
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) run(); }).observe(machine);
+  $("#m-ride").addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    // Unwind the resistance curve so the carriage does not jump when grabbed
+    grab = { from: e.clientX, pull: -REACH * Math.log(1 - Math.min(x, REACH - 1) / REACH), unit: 1000 / machine.getBoundingClientRect().width };
+    mode = "held";
+    machine.setPointerCapture(e.pointerId);
+    machine.classList.add("held");
+    run();
+  });
+  machine.addEventListener("pointermove", (e) => {
+    if (!grab) return;
+    const pull = Math.max(0, grab.pull + (e.clientX - grab.from) * grab.unit);
+    x = REACH * (1 - Math.exp(-pull / REACH));
+  });
+  const release = () => {
+    if (!grab) return;
+    grab = null;
+    mode = "back";
+    speed = 0;
+    if (calm) x = 0;
+    machine.classList.remove("held");
+    run();
+  };
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) machine.addEventListener(type, release);
+
+  if (!calm) {
     const show = new IntersectionObserver((entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue;
@@ -196,12 +259,27 @@
     }
   }
 
+  // Glass pill in the menu glides to the section being read, or the link under the pointer
+  const pill = document.createElement("i");
+  pill.className = "pill";
+  nav.prepend(pill);
+  const slide = (link = nav.querySelector("[aria-current]")) => {
+    pill.classList.toggle("on", !!link);
+    if (!link) return;
+    pill.style.width = `${link.offsetWidth}px`;
+    pill.style.transform = `translateX(${link.offsetLeft}px)`;
+  };
+  for (const a of nav.querySelectorAll("a")) a.addEventListener("pointerenter", () => slide(a));
+  nav.addEventListener("pointerleave", () => slide());
+  addEventListener("resize", () => slide());
+
   // Highlight the section being read
   const spy = new IntersectionObserver((entries) => {
     for (const e of entries) {
       const link = $(`#nav a[href="#${e.target.id}"]`);
       if (link) e.isIntersecting ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current");
     }
+    if (!nav.matches(":hover")) slide();
   }, { rootMargin: "-45% 0px -54% 0px" });
   for (const s of all("main section[id]")) spy.observe(s);
 }
