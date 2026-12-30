@@ -49,7 +49,7 @@
     timer = setTimeout(() => t.classList.remove("on"), 4500);
   };
 
-  // WhatsApp stays a placeholder until the number is confirmed
+  // WhatsApp uses the number in config.js, and shows a notice if it is empty
   for (const b of all("[data-wa]")) {
     b.addEventListener("click", () => {
       if (SITE.whatsapp) window.open(waLink("Hello, I would like to know more about Pilates sessions at Sector 141."), "_blank", "noopener");
