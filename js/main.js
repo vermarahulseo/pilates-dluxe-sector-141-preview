@@ -76,13 +76,13 @@
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const d = new FormData(form);
-    const time = d.get("time").trim();
+    const time = d.get("time");
     $("#b-msg").value = [
       "Hello, I would like to book a trial session at Pilates d'Luxe, Sector 141.",
       `Name: ${d.get("name").trim()}`,
       `Done Pilates before: ${d.get("level")}`,
-      time && `Preferred time: ${time}`
-    ].filter(Boolean).join("\n");
+      `Best time: ${time}`
+    ].join("\n");
     showForm(false);
     done.querySelector("h2").focus();
   });
@@ -132,20 +132,76 @@
   const detail = open ? "Until 9 PM today" : `Opens 7 AM ${next}`;
   $("[data-open]").textContent = status;
   $("[data-open-sub]").textContent = detail;
-  const line = $("[data-status]");
-  line.textContent = `${status}. ${detail}.`;
-  line.classList.toggle("open", open);
-  line.hidden = false;
+  $("[data-status]").textContent = `${status}. ${detail}.`;
+  for (const dot of all("[data-dot]")) dot.classList.toggle("open", open);
 
-  // Videos load from YouTube only after a tap
-  for (const b of all("[data-video]")) {
-    b.addEventListener("click", () => {
-      const player = document.createElement("iframe");
-      player.src = `https://www.youtube-nocookie.com/embed/${b.dataset.video}?autoplay=1&playsinline=1&rel=0`;
-      player.title = b.getAttribute("aria-label").replace("Play video: ", "");
-      player.allow = "autoplay; encrypted-media; fullscreen";
-      player.referrerPolicy = "strict-origin-when-cross-origin";
-      b.replaceWith(player);
-    });
+  // Reformer: pick a part from the buttons or the drawing
+  const machine = $(".machine");
+  const pick = (part) => {
+    for (const p of all("[data-part]")) p.classList.toggle("on", p.dataset.part === part);
+    for (const b of all("[data-pick]")) {
+      const on = b.dataset.pick === part;
+      b.setAttribute("aria-pressed", on);
+      if (on) $("#part-text").textContent = b.dataset.text;
+    }
+  };
+  for (const b of all("[data-pick]")) b.addEventListener("click", () => pick(b.dataset.pick));
+  machine.addEventListener("click", (e) => {
+    const part = e.target.closest("[data-part]");
+    if (part) pick(part.dataset.part);
+  });
+  pick("carriage");
+
+  // Motion. Everything stays visible without JavaScript or with reduced motion
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  machine.pauseAnimations();
+  if (!calm) {
+    new IntersectionObserver(([e]) => (e.isIntersecting ? machine.unpauseAnimations() : machine.pauseAnimations())).observe(machine);
+
+    const show = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        e.target.classList.add("in");
+        show.unobserve(e.target);
+      }
+    }, { rootMargin: "0px 0px -8% 0px" });
+    for (const el of all("main section:not(.hero) h2, .night, .card, .tile, .who figure, .who li, .score, blockquote, .sheet, details, .map, .info")) {
+      el.classList.add("rise");
+      show.observe(el);
+    }
+
+    // Statement: words darken as you scroll
+    const say = $(".words");
+    say.innerHTML = say.textContent.split(" ").map((w) => `<span>${w}</span>`).join(" ");
+    const words = [...say.children];
+    let due = false;
+    const paint = () => {
+      due = false;
+      const r = say.getBoundingClientRect();
+      const done = (innerHeight * 0.88 - r.top) / (innerHeight * 0.5);
+      words.forEach((w, n) => w.classList.toggle("lit", n / words.length < done));
+    };
+    addEventListener("scroll", () => { if (!due) { due = true; requestAnimationFrame(paint); } }, { passive: true });
+    paint();
   }
+
+  // Soft light follows the pointer across glass tiles
+  if (matchMedia("(hover: hover)").matches && !calm) {
+    for (const t of all(".tile")) {
+      t.addEventListener("pointermove", (e) => {
+        const r = t.getBoundingClientRect();
+        t.style.setProperty("--x", `${e.clientX - r.left}px`);
+        t.style.setProperty("--y", `${e.clientY - r.top}px`);
+      });
+    }
+  }
+
+  // Highlight the section being read
+  const spy = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const link = $(`#nav a[href="#${e.target.id}"]`);
+      if (link) e.isIntersecting ? link.setAttribute("aria-current", "true") : link.removeAttribute("aria-current");
+    }
+  }, { rootMargin: "-45% 0px -54% 0px" });
+  for (const s of all("main section[id]")) spy.observe(s);
 }
