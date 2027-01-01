@@ -1,7 +1,6 @@
 {
   const $ = (s) => document.querySelector(s);
   const all = (s) => document.querySelectorAll(s);
-  const INSTAGRAM = "https://www.instagram.com/pilates_dluxe_noida141";
   const waLink = (text) => `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(text)}`;
 
   $("#year").textContent = new Date().getFullYear();
@@ -26,6 +25,34 @@
 
   $("#photos").hidden = ![1, 2, 3, 4].some((n) => SITE.photos["gallery" + n]);
 
+  // Studio videos: only the poster loads, the clip starts on tap
+  $("#films").hidden = !SITE.films.length;
+  for (const film of SITE.films) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    const poster = new Image();
+    const title = document.createElement("span");
+    button.type = "button";
+    button.setAttribute("aria-label", `Play video: ${film.title}`);
+    poster.src = film.poster;
+    poster.alt = "";
+    poster.loading = "lazy";
+    title.textContent = film.title;
+    button.append(poster, title);
+    button.addEventListener("click", () => {
+      for (const other of all("#film-list video")) other.pause();
+      const video = document.createElement("video");
+      Object.assign(video, { src: film.src, poster: film.poster, controls: true, playsInline: true, muted: true });
+      video.setAttribute("aria-label", film.title);
+      video.addEventListener("play", () => { for (const v of all("#film-list video")) if (v !== video) v.pause(); });
+      button.replaceWith(video);
+      video.focus();
+      video.play().catch(() => {});
+    });
+    item.append(button);
+    $("#film-list").append(item);
+  }
+
   // Mobile menu
   const menu = $(".menu");
   const nav = $("#nav");
@@ -49,14 +76,6 @@
     timer = setTimeout(() => t.classList.remove("on"), 4500);
   };
 
-  // WhatsApp uses the number in config.js, and shows a notice if it is empty
-  for (const b of all("[data-wa]")) {
-    b.addEventListener("click", () => {
-      if (SITE.whatsapp) window.open(waLink(`Hello, I would like to know more about ${b.dataset.wa || "Pilates sessions"} at Sector 141.`), "_blank", "noopener");
-      else toast("[CONFIRM WHATSAPP NUMBER] This button goes live once the client confirms it.");
-    });
-  }
-
   // Booking: prepares a message on the visitor's device, nothing is stored or sent by the site
   const dialog = $("#book");
   const form = $("#book-form");
@@ -65,14 +84,29 @@
   for (const b of all("[data-book]")) {
     b.addEventListener("click", () => { showForm(true); setMenu(false); dialog.showModal(); });
   }
+  // The skip link keeps the chosen day and time
+  const askLink = () => {
+    const d = new FormData(form);
+    $(".skip-form").href = waLink(`Hello, I would like to try a trial session at Sector 141. Best time: ${d.get("day")}, ${d.get("time").toLowerCase()}. Please tell me the trial fee and the next free slot.`);
+  };
+  form.addEventListener("change", askLink);
+
+  // Time board: opens the same form with the day and time already chosen
+  for (const b of all(".shift button")) {
+    b.addEventListener("click", () => {
+      $("#b-day").value = b.dataset.day;
+      form.querySelector(`[name=time][value=${b.dataset.time}]`).checked = true;
+      askLink();
+      showForm(true);
+      dialog.showModal();
+    });
+  }
   $(".close").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (e) => {
     if (e.target !== dialog) return;
     const r = dialog.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close();
   });
-  if (SITE.whatsapp) $("#b-send").textContent = "Send on WhatsApp";
-
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const d = new FormData(form);
@@ -81,24 +115,14 @@
       "Hello, I would like to book a trial session at Pilates d'Luxe, Sector 141.",
       `Name: ${d.get("name").trim()}`,
       `Done Pilates before: ${d.get("level")}`,
-      `Best time: ${time}`
+      `Best time: ${d.get("day")}, ${time.toLowerCase()}`,
+      "Please tell me the trial fee and the next free slot."
     ].join("\n");
+    $("#b-send").href = waLink($("#b-msg").value);
     showForm(false);
     done.querySelector("h2").focus();
   });
   $("#b-back").addEventListener("click", () => showForm(true));
-  $("#b-send").addEventListener("click", () => {
-    const box = $("#b-msg");
-    if (SITE.whatsapp) {
-      window.open(waLink(box.value), "_blank", "noopener");
-      return;
-    }
-    // Start the copy first, then open Instagram in the same tap so phones do not block it
-    box.select();
-    const copied = document.execCommand("copy");
-    window.open(INSTAGRAM, "_blank", "noopener");
-    toast(copied ? "Message copied. Paste it into a direct message." : "Please copy the message, then paste it into a direct message.");
-  });
 
   // Breath pacer: three rounds of 4 seconds in, 6 seconds out
   const orb = $(".orb");
@@ -122,21 +146,27 @@
     steps.push(setTimeout(stop, 30000, "Lovely"));
   });
 
-  // Open or closed right now, in Noida time. Google listing: Monday to Saturday, 7 AM to 9 PM
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((p) => [p.type, p.value]));
-  const hour = Number(parts.hour);
-  const sunday = parts.weekday === "Sun";
-  const open = !sunday && hour >= 7 && hour < 21;
-  const next = !sunday && hour < 7 ? "today" : parts.weekday === "Sat" && hour >= 21 ? "on Monday" : "tomorrow";
-  const status = open ? "Open now" : "Closed now";
-  const detail = open ? "Until 9 PM today" : `Opens 7 AM ${next}`;
-  $("[data-open]").textContent = status;
-  $("[data-open-sub]").textContent = detail;
-  $("[data-status]").textContent = `${status}. ${detail}.`;
-  for (const dot of all("[data-dot]")) dot.classList.toggle("open", open);
+  // Open or closed right now, in Noida time. Only shown once the exact shift times are in config.js
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((p) => [p.type, p.value]));
+  if (SITE.shifts.length) {
+    const now = `${parts.hour}:${parts.minute}`;
+    const clock = (t) => { const [h, min] = t.split(":").map(Number); return `${h % 12 || 12}${min ? `:${String(min).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
+    const current = SITE.shifts.find(([from, to]) => now >= from && now < to);
+    const next = SITE.shifts.find(([from]) => now < from);
+    const status = current ? "Open now" : "Closed now";
+    const detail = current ? `Until ${clock(current[1])}` : next ? `Opens ${clock(next[0])} today` : `Opens ${clock(SITE.shifts[0][0])} tomorrow`;
+    $("[data-open]").textContent = status;
+    $("[data-open-sub]").textContent = detail;
+    $("[data-status]").textContent = `${status}. ${detail}.`;
+    $("[data-hours]").textContent = `Monday to Sunday, ${SITE.shifts.map(([from, to]) => `${clock(from)} to ${clock(to)}`).join(" and ")}`;
+    for (const dot of all("[data-dot]")) dot.classList.toggle("open", !!current);
+  } else {
+    for (const dot of all("[data-dot]")) dot.classList.add("calm");
+  }
 
   const today = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts.weekday);
   $(".week").children[today].classList.add("now");
+  for (const s of all(".shift div")) s.children[today].classList.add("now");
 
   // Copy the address, handy for cab and delivery apps
   $("#copy").addEventListener("click", async () => {
